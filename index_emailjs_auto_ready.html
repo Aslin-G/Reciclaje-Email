@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Clasifica & Gana: Reciclaje — envío automático al docente</title>
+<script src="https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js"></script>
+<style>
+  :root{
+    --bg:#f6f8fa; --text:#1f2937; --muted:#6b7280; --card:#ffffff; --shadow:0 8px 30px rgba(0,0,0,.06);
+    --org:#19a974; --rec:#ffffff; --noa:#111827; --pel:#e11d48;
+    --ok:#10b981; --bad:#ef4444; --warn:#f59e0b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial;
+       background:linear-gradient(180deg,#f9fafb, #eef2f7 60%, #e5ebf2)}
+  .wrap{max-width:980px;margin:32px auto;padding:0 16px}
+  .title{display:flex;align-items:center;gap:10px;color:#065f46;font-weight:800}
+  .hud{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0 22px}
+  .pill{background:#fff;border:1px solid #e5e7eb;border-radius:999px;padding:8px 12px;box-shadow:var(--shadow);font-weight:600;color:#334155}
+  .timerbar{height:10px;background:#e5e7eb;border-radius:999px;overflow:hidden;margin:6px 0 0}
+  .bar{height:100%;width:100%;background:#22c55e;transition:width .2s linear}
+  .card{background:var(--card);box-shadow:var(--shadow);border-radius:20px;padding:22px}
+  .arena{display:grid;gap:18px}
+  .itembox{min-height:130px;border:2px dashed #d1d5db;border-radius:16px;display:flex;align-items:center;justify-content:center;color:#6b7280;text-align:center;background:#fbfbfd}
+  .item{display:inline-flex;flex-direction:column;align-items:center;gap:8px;padding:16px 22px;border-radius:16px;background:#fff;border:1px solid #e5e7eb;cursor:grab;box-shadow:var(--shadow)}
+  .emoji{font-size:40px;line-height:1}
+  .name{font-size:20px;font-weight:800;color:#111827}
+  .hint{font-size:13px;color:#6b7280}
+  .bins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:8px}
+  @media(min-width:800px){ .arena{grid-template-columns:1fr} .bins{grid-template-columns:repeat(4,1fr)}}
+  .bin{border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;cursor:pointer;min-height:110px;border:2px solid #e5e7eb;transition:transform .06s ease}
+  .bin:hover{transform:translateY(-1px)}
+  .tag{font-size:12px;opacity:.8}
+  .bin.org{background:linear-gradient(#e9fff4,#dbfbea);border-color:#b7f2cf}
+  .bin.rec{background:linear-gradient(#ffffff,#f9fafb);border-color:#d1d5db}
+  .bin.noa{background:linear-gradient(#1f2937,#111827);border-color:#111827;color:#f9fafb}
+  .bin.pel{background:linear-gradient(#ffe4e6,#fecdd3);border-color:#fda4af}
+  .bin .big{font-size:32px}
+  .actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+  button{border:0;border-radius:12px;padding:10px 14px;font-weight:700;cursor:pointer}
+  .ghost{background:#eef2f7;color:#374151}
+  .primary{background:#0ea5e9;color:white}
+  .success{background:#10b981;color:white}
+  .danger{background:#ef4444;color:white}
+  .toast{margin-top:14px;padding:12px 14px;border-radius:12px;background:#f9fafb;border:1px solid #e5e7eb;color:#334155}
+  .toast.ok{border-color:#bbf7d0;background:#ecfdf5;color:#065f46}
+  .toast.bad{border-color:#fecaca;background:#fef2f2;color:#7f1d1d}
+  .end{padding:22px}
+  .grid{display:grid;gap:8px}
+  .mistakes{max-height:260px;overflow:auto;border:1px dashed #e5e7eb;border-radius:12px;padding:10px;background:#fff}
+  .mistakes li{margin:6px 0}
+  .legend{margin-top:20px;display:grid;gap:8px;grid-template-columns:repeat(4,1fr)}
+  .legend .key{display:flex;gap:8px;align-items:center;font-size:12px}
+  .dot{width:14px;height:14px;border-radius:50%}
+  .kbd{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono";padding:2px 6px;border:1px solid #d1d5db;border-radius:6px;background:#fff;font-size:12px}
+  .tests{font-size:12px;border:1px dashed #d1d5db;border-radius:10px;padding:10px;margin-top:8px;background:#fff}
+  .tests details{margin:6px 0}
+  .hidden{display:none!important}
+  .input{width:100%;padding:10px 12px;border:1px solid #d1d5db;border-radius:10px;font:inherit}
+  .input:focus{outline:2px solid #38bdf8;outline-offset:1px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .help{font-size:12px;color:#64748b;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="title">
+    <span style="font-size:26px">♻️</span>
+    <h1 style="margin:0;font-size:22px">Clasifica & Gana: Reciclaje</h1>
+  </div>
+
+  <div class="hud">
+    <div class="pill">⏱️ Tiempo: <span id="time">60</span>s
+      <div class="timerbar"><div class="bar" id="bar"></div></div>
+    </div>
+    <div class="pill">⭐ Puntos: <span id="score">0</span></div>
+    <div class="pill">✅ Aciertos: <span id="hits">0</span></div>
+    <div class="pill">🔥 Racha: <span id="streak">0</span></div>
+  </div>
+
+  <div class="arena card" id="game">
+    <div class="itembox" id="dropzone">
+      <div id="item" class="item" draggable="true" aria-grabbed="true">
+        <div class="emoji" id="emoji">🗳️</div>
+        <div class="name" id="name">Pulsa “Iniciar”</div>
+        <div class="hint">Arrastra al contenedor correcto o presiona <span class="kbd">1</span>–<span class="kbd">4</span></div>
+      </div>
+    </div>
+
+    <div class="bins">
+      <div class="bin org" data-cat="organico" tabindex="0" aria-label="Orgánico (tecla 1)">
+        <div class="big">🌿</div><h3>Orgánico</h3><div class="tag">Verde</div>
+      </div>
+      <div class="bin rec" data-cat="reciclable" tabindex="0" aria-label="Reciclable (tecla 2)">
+        <div class="big">♻️</div><h3>Reciclable</h3><div class="tag">Blanco</div>
+      </div>
+      <div class="bin noa" data-cat="no_aprovechable" tabindex="0" aria-label="No aprovechable (tecla 3)">
+        <div class="big">🗑️</div><h3>No aprovechable</h3><div class="tag">Negro</div>
+      </div>
+      <div class="bin pel" data-cat="peligroso" tabindex="0" aria-label="Peligroso (tecla 4)">
+        <div class="big">⚠️</div><h3>Peligroso / Posconsumo</h3><div class="tag">Rojo</div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="startBtn">Iniciar (60 s)</button>
+      <button class="ghost" id="skipBtn" title="Saltar este elemento (–2 pts)">Saltar</button>
+      <button class="ghost" id="howBtn">¿Cómo se clasifica?</button>
+      <button class="success" id="restartBtn" style="display:none">Reiniciar</button>
+      <button class="ghost" id="testBtn" title="Ejecuta pruebas automáticas">Pruebas</button>
+    </div>
+
+    <div class="toast" id="toast">Consejo: limpia y seca lo reciclable; si está muy sucio, va a “No aprovechable”.</div>
+
+    <div class="tests" id="tests" style="display:none"></div>
+  </div>
+
+  <div class="legend">
+    <div class="key"><span class="dot" style="background:var(--org)"></span>Orgánico (verde)</div>
+    <div class="key"><span class="dot" style="background:var(--rec);border:1px solid #d1d5db"></span>Reciclable (blanco)</div>
+    <div class="key"><span class="dot" style="background:var(--noa)"></span>No aprovechable (negro)</div>
+    <div class="key"><span class="dot" style="background:var(--pel)"></span>Peligroso/posconsumo (rojo)</div>
+  </div>
+</div>
+
+<script>
+'use strict';
+// Manejador global de errores
+(function(){
+  window.addEventListener('error', function(e){
+    const box = document.getElementById('toast');
+    if(box){
+      box.className = 'toast bad';
+      box.innerHTML = '⚠️ Ocurrió un error en el juego: <b>'+ (e.message || 'Error') +'</b>' +
+        (e.filename? ' — '+e.filename:'') + (typeof e.lineno==='number'? ' ('+e.lineno+':'+e.colno+')':'' ) +
+        '<br/>Recarga la página. Si persiste, abre la consola y comparte el mensaje.';
+    }
+  });
+})();
+
+document.addEventListener('DOMContentLoaded', function(){
+  // ===== Configuración fija para envío automático =====
+  const EMAILJS_CONFIG = {
+    userId: 'S0TJcBsU1qbgAqSdO',        // Public Key (dada)
+    serviceId: 'service_5dk4j4r',       // Service ID (dado)
+    templateId: 'template_sgcvbaa',     // Template ID (dado)
+    teacherEmail: 'ing.aslin@gmail.com' // Correo del docente destino
+  };
+
+  // Inicia EmailJS
+  if(window.emailjs && typeof emailjs.init === 'function'){
+    emailjs.init(EMAILJS_CONFIG.userId);
+  } else {
+    console.warn('EmailJS no está disponible.');
+  }
+
+  // ===== Ítems del juego (80+) =====
+  const ITEMS = [
+    // ORGÁNICOS
+    ["Cáscara de plátano","organico","🍌","Se compostea; aporta potasio al abono."],
+    ["Restos de arroz","organico","🍚","Orgánico aprovechable: compost o lombricultura."],
+    ["Restos de verduras","organico","🥗","Orgánico; ideal para compost casero."],
+    ["Posos de café","organico","☕","Excelente para compost; aporta nitrógeno."],
+    ["Bolsita de té","organico","🫖","Orgánica si NO tiene grapas/estaples."],
+    ["Cáscaras de huevo","organico","🥚","Tritúralas antes de compostar."],
+    ["Hojas secas","organico","🍂","Materia ‘marrón’ para balancear el compost."],
+    ["Podas de jardín","organico","🌿","Pica ramas para acelerar."],
+    ["Pan duro","organico","🍞","Mejor troceado para compost."],
+    ["Cáscara de naranja","organico","🍊","Agrega poca cantidad por acidez."],
+    ["Cáscara de papa","organico","🥔","Evita grandes cantidades crudas."],
+    ["Restos de frutas","organico","🍉","No mezclar con bolsas."],
+    ["Huesos de pollo","organico","🍗","Tardan más en descomponerse."],
+    ["Restos de pescado","organico","🐟","Cúbrelos en el compost para evitar olores."],
+    ["Cáscara de maní","organico","🥜","Dura pero compostable."],
+    ["Bagazo de caña","organico","🧉","Fibra orgánica para compost."],
+    ["Aserrín limpio","organico","🪵","Solo si es madera sin barnices."],
+    ["Sobras de comida cocida","organico","🍽️","Mejor en compostaje caliente."],
+    ["Cáscara de coco","organico","🥥","Trocea para acelerar."],
+    ["Servilleta de papel limpia","organico","🧻","Si está limpia o con poca comida, puede ir al compost."],
+
+    // RECICLABLES (limpios y secos)
+    ["Botella PET transparente","reciclable","🥤","Enjuaga y aplasta; tapa aparte."],
+    ["Botella PET verde","reciclable","🧴","Limpia y seca; etiqueta opcional."],
+    ["Botella de vidrio verde","reciclable","🍾","Sin tapa, limpia y seca."],
+    ["Botella de vidrio ámbar","reciclable","🍺","No romper; limpia y seca."],
+    ["Frasco de vidrio","reciclable","🫙","Quita tapa; límpialo."],
+    ["Lata de aluminio","reciclable","🥫","Enjuaga y aplasta."],
+    ["Lata de acero","reciclable","🧃","Seca para evitar óxido."],
+    ["Cartón limpio","reciclable","📦","Dobla para ahorrar espacio."],
+    ["Revistas","reciclable","📰","Secas, sin plastificar."],
+    ["Hojas de papel","reciclable","📄","Sin grapas ni clips grandes."],
+    ["Cuadernos sin anillas","reciclable","📘","Retira anillas si es posible."],
+    ["Tetra Pak limpio","reciclable","🧃","Enjuaga, seca y aplasta."],
+    ["Envase HDPE (detergente)","reciclable","🧼","Limpio; tapa aparte."],
+    ["Bolsa plástica limpia","reciclable","🛍️","Si está limpia y seca."],
+    ["Empaque flexible limpio","reciclable","📦","Según ciudad; si aceptan flexibles, debe estar limpio."],
+    ["Plegadizas de cartulina","reciclable","🗂️","Sin restos de comida."],
+    ["Tarros metálicos","reciclable","🥫","Limpios y secos."],
+    ["Envase de shampoo PEAD","reciclable","🧴","Enjuagado y seco."],
+    ["Tapas plásticas","reciclable","🧲","Limpias; guárdalas aparte."],
+    ["Periódico","reciclable","🗞️","Seco y sin grasa."],
+
+    // NO APROVECHABLE (basura)
+    ["Papel higiénico usado","no_aprovechable","🚫","No reciclable por contaminación."],
+    ["Servilletas sucias","no_aprovechable","🧻","Con grasa/aceite: no reciclables."],
+    ["Pañales","no_aprovechable","🍼","Residuos sanitarios."],
+    ["Colillas de cigarrillo","no_aprovechable","🚬","Contienen tóxicos."],
+    ["Papel carbón","no_aprovechable","🖤","No se recicla."],
+    ["Papel aluminio sucio","no_aprovechable","🥠","Si no puedes limpiarlo."],
+    ["Icopor (EPS) sucio","no_aprovechable","📦","Si está con comida/aceite."],
+    ["Utensilios desechables sucios","no_aprovechable","🍽️","Con restos de comida."],
+    ["Cepillo de dientes usado","no_aprovechable","🪥","Aprovecha campañas de posconsumo si hay."],
+    ["Juguete roto (mixto)","no_aprovechable","🧸","Materiales mixtos no separables."],
+    ["Textil muy sucio/dañado","no_aprovechable","👕","Si no tiene opción de reutilizar."],
+    ["Esponja de cocina","no_aprovechable","🧽","Acumula grasa y bacterias."],
+    ["Bolsa con restos orgánicos","no_aprovechable","🛍️","Vacía y limpia o va a basura."],
+    ["Fotografías","no_aprovechable","🖼️","Papel químico."],
+    ["Platos de icopor grasosos","no_aprovechable","🍽️","Difícil de limpiar."],
+    ["Arena de gato usada","no_aprovechable","🐾","Residuos sanitarios."],
+    ["Cinta adhesiva usada","no_aprovechable","📏","No reciclable."],
+    ["Chicles","no_aprovechable","🍬","No reciclable."],
+    ["Residuos de barrido","no_aprovechable","🧹","Polvo/mezcla no aprovechable."],
+
+    // PELIGROSOS / POSCONSUMO
+    ["Pilas AA/AAA","peligroso","🔋","Llévalas a punto rojo."],
+    ["Pila botón","peligroso","🪙","Gestor autorizado."],
+    ["Bombillo ahorrador","peligroso","💡","Contiene mercurio."],
+    ["Tubo fluorescente","peligroso","📏","Manejo especial."],
+    ["Medicamentos vencidos","peligroso","💊","Programa posconsumo."],
+    ["Jeringas usadas","peligroso","💉","Corto-punzantes; contenedor rígido."],
+    ["Aceite de cocina usado","peligroso","🛢️","Botella cerrada; punto de recolección."],
+    ["Aerosol presurizado","peligroso","🧯","Residuos peligrosos."],
+    ["Tóner/tinta de impresora","peligroso","🖨️","Posconsumo."],
+    ["Batería de celular","peligroso","📱","Gestor autorizado."],
+    ["Residuos electrónicos pequeños","peligroso","🔧","RAEE: puntos autorizados."],
+    ["Termómetro de mercurio","peligroso","🌡️","Manejo especial."],
+    ["Pinturas/solventes","peligroso","🎨","No al reciclaje común."],
+    ["Pegante industrial","peligroso","🧷","Solventes; no al reciclaje."],
+    ["Thinner / disolvente","peligroso","🧪","Punto especializado."],
+    ["Batería de automóvil","peligroso","🚗","Plomo/ácido: gestor autorizado."],
+    ["Cosmético con químicos (residuo)","peligroso","💄","Si contiene químicos, manejo especial."]
+  ];
+
+  // Utilidades y lógica (testeable)
+  const $ = s => document.querySelector(s);
+  const byId = id => document.getElementById(id);
+  const rand = (a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+  const shuffle = arr => arr.sort(()=>Math.random()-0.5);
+  const GameLogic = {
+    scoreFor(correct, currentStreak){
+      if(!correct) return {delta:-5, newStreak:0};
+      const bonus = Math.min(20, currentStreak*2);
+      return {delta:10 + bonus, newStreak:currentStreak+1};
+    },
+    isValidCat(c){ return ['organico','reciclable','no_aprovechable','peligroso'].includes(c); }
+  };
+
+  // Estado
+  let pool=[], idx=0, score=0, hits=0, streak=0, timer=null, timeLeft=60, finished=false;
+  let mistakes=[];
+
+  // UI
+  const nameEl = byId('name'), emojiEl = byId('emoji');
+  let toast = byId('toast');
+  const scoreEl = byId('score'), hitsEl=byId('hits'), streakEl=byId('streak');
+  const timeEl = byId('time'), barEl=byId('bar');
+  const startBtn = byId('startBtn'), restartBtn=byId('restartBtn'), skipBtn=byId('skipBtn'), howBtn=byId('howBtn');
+  const itemEl = byId('item');
+  const testsBox = byId('tests'); const testBtn = byId('testBtn');
+
+  startBtn.onclick = start;
+  restartBtn.onclick = start;
+  skipBtn.onclick = ()=>{ if(finished) return; score=Math.max(0,score-2); updateHud(); next('⏭️ Salto: –2 pts'); };
+  howBtn.onclick = ()=> showTipForCurrent();
+  testBtn.onclick = runTests;
+
+  // Contenedores
+  document.querySelectorAll('.bin').forEach(bin=>{
+    bin.addEventListener('click', ()=> choose(bin.dataset.cat));
+    bin.addEventListener('dragover', e=>{e.preventDefault(); bin.style.outline='3px dashed #38bdf8'});
+    bin.addEventListener('dragleave', ()=> bin.style.outline='none');
+    bin.addEventListener('drop', e=>{ e.preventDefault(); bin.style.outline='none'; choose(bin.dataset.cat);});
+  });
+
+  // Teclado 1–4
+  window.addEventListener('keydown', e=>{
+    if(finished) return;
+    const map = { '1':'organico', '2':'reciclable', '3':'no_aprovechable', '4':'peligroso' };
+    if(map[e.key]) choose(map[e.key]);
+  });
+
+  itemEl.addEventListener('dragstart', e=>{ e.dataTransfer.setData('text/plain','item'); });
+
+  // ===== Lógica del juego =====
+  function start(){
+    finished=false; mistakes=[]; score=0; hits=0; streak=0; timeLeft=60;
+    scoreEl.textContent='0'; hitsEl.textContent='0'; streakEl.textContent='0';
+    timeEl.textContent='60'; barEl.style.width='100%'; barEl.style.background='#22c55e';
+    startBtn.style.display='none'; restartBtn.style.display='inline-block';
+    testsBox.style.display='none';
+
+    pool = shuffle([...ITEMS]);
+    idx = -1;
+    if(timer) clearInterval(timer);
+    timer = setInterval(()=>{
+      if(finished) return clearInterval(timer);
+      timeLeft = Math.max(0, timeLeft-1);
+      updateTimeBar();
+      if(timeLeft<=0){ end(); }
+    }, 1000);
+    next('🚀 ¡Vamos!');
+  }
+
+  function show(item){
+    const [name, cat, emoji, tip] = item;
+    nameEl.textContent = name;
+    emojiEl.textContent = emoji || '📦';
+    itemEl.dataset.cat = cat;
+    itemEl.dataset.tip = tip || '';
+  }
+
+  function choose(cat){
+    if(finished) return;
+    if(!GameLogic.isValidCat(cat)) return reportError(new Error('Categoría inválida: '+cat));
+    if(idx<0 || idx>=pool.length) return;
+
+    const current = pool[idx];
+    const [name, correctCat, , tip] = current;
+    const correct = (cat===correctCat);
+    const {delta, newStreak} = GameLogic.scoreFor(correct, streak);
+    score = Math.max(0, score + delta);
+    streak = newStreak;
+    if(correct){
+      hits++;
+      if(toast){ toast.className='toast ok'; toast.textContent = '✅ ¡Correcto! +' + delta + ' pts'; }
+    }else{
+      mistakes.push({item:name, correcto: pretty(correctCat), elegido: pretty(cat), tip: tip||''});
+      if(toast){ toast.className='toast bad'; toast.textContent = '❌ Incorrecto (era: '+ pretty(correctCat) +')  ' + delta + ' pts'; }
+    }
+    updateHud();
+    next();
+  }
+
+  function updateHud(){
+    scoreEl.textContent = String(score);
+    hitsEl.textContent = String(hits);
+    streakEl.textContent = String(streak);
+  }
+
+  function next(extraMsg){
+    idx++;
+    if(idx>=pool.length){ end(); return; }
+    show(pool[idx]);
+    if(extraMsg){ toast.className='toast'; toast.textContent = extraMsg; }
+  }
+
+  function updateTimeBar(){
+    timeEl.textContent = String(timeLeft);
+    const pct = (timeLeft/60)*100;
+    barEl.style.width = pct + '%';
+    barEl.style.background = timeLeft<10 ? '#ef4444' : (timeLeft<20 ? '#f59e0b' : '#22c55e');
+  }
+
+  function showTipForCurrent(){
+    toast.className='toast';
+    const fallback = 'Clasifica pensando en: <i>limpio y seco = reciclable</i>; <i>muy sucio = no aprovechable</i>; <i>químicos/afilados = peligroso</i>.';
+    toast.innerHTML = `ℹ️ ${nameEl.textContent}: ${itemEl.dataset.tip || fallback}`;
+  }
+
+  // Envío al docente con EmailJS
+  function sendScoreToTeacher(studentName, payload){
+    if(!studentName || studentName.trim().length < 5) return Promise.reject(new Error('Ingresa tu nombre completo.'));
+    if(!(window.emailjs && EMAILJS_CONFIG.serviceId && EMAILJS_CONFIG.templateId)){
+      return Promise.reject(new Error('EmailJS no está configurado correctamente.'));
+    }
+    const summary =
+`Estudiante: ${studentName}
+Puntuación: ${payload.score}
+Aciertos/Total: ${payload.hits}/${payload.idx}
+Exactitud: ${payload.accuracy_pct}%
+Fecha/Hora: ${payload.played_at}
+Misión: ${payload.eco_mission}
+Errores: ${payload.mistakes_json}`;
+
+    const params = {
+      to_email: EMAILJS_CONFIG.teacherEmail,
+      to_name: 'Docente',
+      student_name: studentName.trim(),
+      from_name: studentName.trim(),
+      subject: `Puntuación — Reciclaje (${studentName})`,
+      message: summary,
+      score: payload.score,
+      hits: payload.hits,
+      total: payload.idx,
+      accuracy_pct: payload.accuracy_pct + '%',
+      played_at: payload.played_at,
+      eco_mission: payload.eco_mission,
+      mistakes_json: payload.mistakes_json
+    };
+    return emailjs.send(EMAILJS_CONFIG.serviceId, EMAILJS_CONFIG.templateId, params);
+  }
+
+  function end(){
+    if(finished) return; finished=true; if(timer) clearInterval(timer); barEl.style.width='0%';
+    const total = idx;
+    const accuracy = total ? Math.round((hits/total)*100) : 0;
+    const eco = ecoMission();
+    const now = new Date();
+    let playedAtText = now.toISOString();
+    try{ playedAtText = now.toLocaleString('es-CO', {dateStyle:'medium', timeStyle:'short'}); }
+    catch(_){ playedAtText = now.toLocaleString(); }
+
+    const payload = {
+      score, hits, idx: total, accuracy_pct: accuracy,
+      eco_mission: eco, mistakes_json: JSON.stringify(mistakes),
+      played_at: playedAtText
+    };
+
+    const game = byId('game');
+    const savedName = localStorage.getItem('clasifica_estudiante_nombre') || '';
+    game.innerHTML = `
+      <div class="end card">
+        <h2>⏰ ¡Tiempo! Resultado final</h2>
+        <div class="hud" style="margin:10px 0 6px">
+          <div class="pill">⭐ Puntos: <b>${score}</b></div>
+          <div class="pill">✅ Aciertos: <b>${hits}/${total}</b></div>
+          <div class="pill">🎯 Exactitud: <b>${accuracy}%</b></div>
+        </div>
+        <div class="toast">🌱 <b>Misión del día:</b> ${eco}</div>
+        ${ mistakes.length ? `
+          <div class="toast"><b>Errores (${mistakes.length}):</b>
+            <ul class="mistakes">
+              ${mistakes.map(m=>`<li>• <b>${m.item}</b>: correcto <b>${m.correcto}</b> (tú pusiste <i>${m.elegido}</i>). <span style="color:#6b7280">${m.tip}</span></li>`).join('')}
+            </ul>
+          </div>` : `<div class="toast ok">🏆 ¡Sin errores! ¡Excelente clasificación!</div>`}
+        <div class="toast" id="sendBox">
+          <div class="row">
+            <input class="input" id="studentNameInput" placeholder="Escribe tu nombre completo" value="${savedName.replace(/"/g,'&quot;')}" />
+            <button class="primary" id="sendBtn">Enviar al docente</button>
+          </div>
+          <div class="help">Se enviará automáticamente tu puntuación al correo del docente cuando confirmes tu nombre (Enter o botón).</div>
+        </div>
+        <div class="actions">
+          <button class="success" id="playAgainBtn" onclick="location.reload()">Jugar de nuevo</button>
+        </div>
+        <div class="toast" style="font-size:13px">
+          <b>Guía rápida de colores (Colombia):</b> Verde = orgánico; Blanco = reciclables limpios y secos; Negro = no aprovechables; Rojo = peligrosos/posconsumo.
+        </div>
+      </div>`;
+
+    const sendBox = byId('sendBox');
+    const studentNameInput = byId('studentNameInput');
+    const sendBtn = byId('sendBtn');
+    if(studentNameInput){ studentNameInput.focus(); }
+
+    let hasSent = false;
+    function doSend(){
+      if(hasSent) return;
+      const name = (studentNameInput && studentNameInput.value || '').trim();
+      if(!name || name.length < 5){
+        sendBox.className = 'toast bad';
+        sendBox.lastElementChild.textContent = '⚠️ Ingresa tu nombre completo (mínimo 5 caracteres).';
+        return;
+      }
+      localStorage.setItem('clasifica_estudiante_nombre', name);
+      hasSent = true;
+      sendBtn.disabled = true; sendBtn.textContent = 'Enviando...';
+      sendBox.className = 'toast'; sendBox.lastElementChild.textContent = '📤 Enviando resultados al docente...';
+      sendScoreToTeacher(name, payload).then(()=>{
+        sendBox.className = 'toast ok';
+        sendBox.lastElementChild.textContent = '📬 ¡Enviado correctamente al docente!';
+        sendBtn.disabled = false; sendBtn.textContent = 'Reenviar';
+        hasSent = false; // permitir reenvío manual si se desea
+      }).catch(err=>{
+        console.error('Fallo al enviar:', err);
+        sendBox.className = 'toast bad';
+        sendBox.lastElementChild.textContent = '❌ No se pudo enviar el correo. Revisa tu conexión e intenta de nuevo.';
+        sendBtn.disabled = false; sendBtn.textContent = 'Reintentar';
+        hasSent = false;
+      });
+    }
+
+    if(sendBtn){ sendBtn.addEventListener('click', doSend); }
+    if(studentNameInput){
+      studentNameInput.addEventListener('keydown', e=>{
+        if(e.key === 'Enter'){ doSend(); }
+      });
+    }
+
+    // Si ya hay un nombre guardado válido, enviar automáticamente sin hacer nada
+    if(savedName && savedName.trim().length >= 5){
+      setTimeout(()=>{
+        if(studentNameInput){ studentNameInput.value = savedName; }
+        doSend();
+      }, 400);
+    }
+  }
+
+  function ecoMission(){
+    const ideas = [
+      'Lleva hoy tus pilas usadas al punto rojo más cercano.',
+      'Di no a la bolsa: usa una reutilizable en tu próxima compra.',
+      'Enjuaga y aplasta 5 botellas PET antes de sacarlas al reciclaje.',
+      'Separa tus residuos orgánicos para iniciar una compostera casera.',
+      'Guarda el aceite usado en una botella y entrégalo cuando esté llena.',
+      'Identifica en tu barrio quién recoge reciclaje y acuerda un horario.',
+      'Repara en lugar de botar: intenta arreglar ese electrodoméstico.',
+      'Cambia el cepillo de dientes por uno de bambú la próxima vez.',
+      'Reduce latas y plásticos de un solo uso durante una semana.',
+      'En casa: instala un pequeño contenedor rojo para peligrosos.'
+    ];
+    return ideas[rand(0,ideas.length-1)];
+  }
+
+  function pretty(cat){
+    return ({organico:'Orgánico',reciclable:'Reciclable',no_aprovechable:'No aprovechable',peligroso:'Peligroso/posconsumo'})[cat]||cat;
+  }
+  function reportError(err){
+    console.error(err);
+    const box = byId('toast');
+    if(box){ box.className='toast bad'; box.textContent = 'Error: '+(err && err.message ? err.message : String(err)); }
+  }
+
+  // ===== Pruebas rápidas =====
+  function runTests(){
+    const results = [];
+    const t1 = GameLogic.scoreFor(true,0).delta===10;
+    const t2 = GameLogic.scoreFor(true,1).delta===12;
+    const t3 = GameLogic.scoreFor(false,5).delta===-5 && GameLogic.scoreFor(false,5).newStreak===0;
+    const t4 = GameLogic.isValidCat('reciclable') && !GameLogic.isValidCat('otra');
+    results.push({name:'scoreFor básico', pass:t1});
+    results.push({name:'bonus por racha', pass:t2});
+    results.push({name:'penalización error', pass:t3});
+    results.push({name:'categorías válidas', pass:t4});
+
+    testsBox.innerHTML = `
+      <details open><summary><b>Resultados de pruebas</b></summary>
+        <ul>
+          ${results.map(r=>`<li>${r.pass ? '✅' : '❌'} ${r.name}</li>`).join('')}
+        </ul>
+        <div class="toast ${results.every(r=>r.pass)?'ok':'bad'}">${results.every(r=>r.pass)?'Todo OK':'Revisa consola/implementación'}</div>
+      </details>`;
+    testsBox.style.display = testsBox.style.display==='none' ? 'block' : 'none';
+  }
+});
+</script>
+</body>
+</html>
